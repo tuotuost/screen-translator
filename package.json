@@ -1,0 +1,44 @@
+{
+  "name": "screen-translator",
+  "version": "0.1.0",
+  "description": "一键全屏英→简中屏幕翻译 + 学习叠字与单词本",
+  "main": "src/main/index.js",
+  "author": "屏幕实时翻译",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "dev": "electron . --dev",
+    "pack:win": "electron-builder --win --x64",
+    "pack:dir": "electron-builder --dir"
+  },
+  "build": {
+    "appId": "com.screentranslator.mvp",
+    "productName": "屏幕翻译",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "src/**/*",
+      "assets/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        "nsis"
+      ]
+    },
+    "linux": {
+      "target": [
+        "AppImage"
+      ]
+    }
+  },
+  "dependencies": {
+    "electron-store": "^8.2.0",
+    "screenshot-desktop": "^1.15.0"
+  },
+  "devDependencies": {
+    "electron": "^33.2.1",
+    "electron-builder": "^25.1.8"
+  }
+}
