@@ -14,7 +14,8 @@ const store = new Store({
       ocrLang: 'eng'
     },
     wordbook: [],
-    translationCache: {}
+    translationCache: {},
+    lastRegion: null
   }
 });
 
@@ -71,6 +72,25 @@ function setCacheEntry(en, zh) {
   store.set('translationCache', cache);
 }
 
+function getLastRegion() {
+  return store.get('lastRegion') || null;
+}
+
+function setLastRegion(region) {
+  if (!region) {
+    store.set('lastRegion', null);
+    return null;
+  }
+  const next = {
+    x: Math.round(region.x),
+    y: Math.round(region.y),
+    width: Math.round(region.width),
+    height: Math.round(region.height)
+  };
+  store.set('lastRegion', next);
+  return next;
+}
+
 module.exports = {
   getSettings,
   saveSettings,
@@ -78,5 +98,7 @@ module.exports = {
   addWord,
   removeWord,
   getCache,
-  setCacheEntry
+  setCacheEntry,
+  getLastRegion,
+  setLastRegion
 };
