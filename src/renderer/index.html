@@ -20,7 +20,14 @@
         <button id="btn-translate" class="btn-primary" type="button">
           翻译全屏
         </button>
-        <p class="hint" id="hotkey-hint">热键：Ctrl+Shift+T</p>
+        <button id="btn-region" class="btn-region" type="button">
+          选择区域翻译
+        </button>
+        <button id="btn-last-region" class="btn-ghost-block" type="button" hidden>
+          翻译上次区域
+        </button>
+        <p class="hint" id="hotkey-hint">全屏热键：Ctrl+Shift+T</p>
+        <p class="hint" id="last-region-hint" hidden></p>
         <div id="status" class="status" aria-live="polite"></div>
       </section>
 
@@ -34,8 +41,8 @@
         <h2>使用说明</h2>
         <ol class="steps">
           <li>打开含英文界面的窗口</li>
-          <li>点击「翻译全屏」或按下热键</li>
-          <li>透明叠层会在英文旁显示中文</li>
+          <li>点「翻译全屏」，或「选择区域翻译」后拖拽框选</li>
+          <li>透明叠层会在英文旁显示中文（区域模式只覆盖选区）</li>
           <li>点击译文可加入单词本；按 Esc 关闭叠层</li>
         </ol>
       </section>
