@@ -2,6 +2,9 @@
 
 const statusEl = document.getElementById('status');
 const btnTranslate = document.getElementById('btn-translate');
+const btnRegion = document.getElementById('btn-region');
+const btnLastRegion = document.getElementById('btn-last-region');
+const lastRegionHint = document.getElementById('last-region-hint');
 const hotkeyHint = document.getElementById('hotkey-hint');
 const wordbookList = document.getElementById('wordbook-list');
 const wordbookEmpty = document.getElementById('wordbook-empty');
@@ -10,6 +13,12 @@ const settingsMsg = document.getElementById('settings-msg');
 function setStatus(text, kind = '') {
   statusEl.textContent = text || '';
   statusEl.className = `status${kind ? ` ${kind}` : ''}`;
+}
+
+function setBusy(busy) {
+  btnTranslate.disabled = busy;
+  btnRegion.disabled = busy;
+  btnLastRegion.disabled = busy;
 }
 
 function switchTab(name) {
@@ -26,13 +35,35 @@ document.querySelectorAll('.tab').forEach((tab) => {
 });
 
 btnTranslate.addEventListener('click', async () => {
-  btnTranslate.disabled = true;
-  setStatus('准备翻译…');
+  setBusy(true);
+  setStatus('准备全屏翻译…');
   try {
     await window.api.translateFullscreen();
   } catch (err) {
     setStatus(err?.message || '启动翻译失败', 'error');
-    btnTranslate.disabled = false;
+    setBusy(false);
+  }
+});
+
+btnRegion.addEventListener('click', async () => {
+  setBusy(true);
+  setStatus('请拖拽框选翻译区域…');
+  try {
+    await window.api.translateRegion();
+  } catch (err) {
+    setStatus(err?.message || '启动区域翻译失败', 'error');
+    setBusy(false);
+  }
+});
+
+btnLastRegion.addEventListener('click', async () => {
+  setBusy(true);
+  setStatus('正在翻译上次区域…');
+  try {
+    await window.api.translateLastRegion();
+  } catch (err) {
+    setStatus(err?.message || '启动失败', 'error');
+    setBusy(false);
   }
 });
 
@@ -41,19 +72,33 @@ window.api.onProgress((data) => {
 });
 
 window.api.onDone((data) => {
-  btnTranslate.disabled = false;
+  setBusy(false);
+  const modeLabel = data.mode === 'region' ? '区域' : '全屏';
   setStatus(
-    `完成：识别 ${data.ocrCount}，译出 ${data.translatedCount}` +
+    `完成（${modeLabel}）：识别 ${data.ocrCount}，译出 ${data.translatedCount}` +
       (data.skipped ? `，跳过 ${data.skipped}` : '') +
       `（${Math.round((data.elapsedMs || 0) / 1000)}s）`,
     'ok'
   );
+  refreshLastRegion();
 });
 
 window.api.onError((data) => {
-  btnTranslate.disabled = false;
+  setBusy(false);
   setStatus(data.message || '出错了', 'error');
 });
+
+async function refreshLastRegion() {
+  const region = await window.api.getLastRegion();
+  if (!region) {
+    btnLastRegion.hidden = true;
+    lastRegionHint.hidden = true;
+    return;
+  }
+  btnLastRegion.hidden = false;
+  lastRegionHint.hidden = false;
+  lastRegionHint.textContent = `上次选区：${region.width}×${region.height} @ (${region.x}, ${region.y})`;
+}
 
 async function renderWordbook(list) {
   const items = list || (await window.api.getWordbook());
@@ -97,7 +142,7 @@ async function loadSettings() {
   document.getElementById('setting-endpoint').value = s.apiEndpoint || '';
   document.getElementById('setting-key').value = s.apiKey || '';
   const hk = s.hotkey || 'CommandOrControl+Shift+T';
-  hotkeyHint.textContent = `热键：${hk.replace('CommandOrControl', 'Ctrl')}`;
+  hotkeyHint.textContent = `全屏热键：${hk.replace('CommandOrControl', 'Ctrl')}`;
 }
 
 document.getElementById('settings-form').addEventListener('submit', async (e) => {
@@ -112,7 +157,7 @@ document.getElementById('settings-form').addEventListener('submit', async (e) =>
     const next = await window.api.saveSettings(partial);
     settingsMsg.textContent = '已保存';
     settingsMsg.className = 'status ok';
-    hotkeyHint.textContent = `热键：${(next.hotkey || '').replace('CommandOrControl', 'Ctrl')}`;
+    hotkeyHint.textContent = `全屏热键：${(next.hotkey || '').replace('CommandOrControl', 'Ctrl')}`;
   } catch (err) {
     settingsMsg.textContent = err?.message || '保存失败';
     settingsMsg.className = 'status error';
@@ -121,3 +166,4 @@ document.getElementById('settings-form').addEventListener('submit', async (e) =>
 
 loadSettings();
 renderWordbook();
+refreshLastRegion();
