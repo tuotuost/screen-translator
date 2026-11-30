@@ -35,17 +35,20 @@ function getWordbook() {
 
 function addWord(entry) {
   const list = getWordbook();
-  const key = `${(entry.en || '').toLowerCase()}|${entry.zh || ''}`;
+  const en = (entry.en || '').trim();
+  const zh = (entry.zh || '').trim();
+  // Wordbook entries are English–Chinese pairs (en required)
+  if (!en) return { list, added: false };
+  const key = `${en.toLowerCase()}|${zh}`;
   if (list.some((w) => `${(w.en || '').toLowerCase()}|${w.zh || ''}` === key)) {
     return { list, added: false };
   }
   const item = {
     id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-    en: (entry.en || '').trim(),
-    zh: (entry.zh || '').trim(),
+    en,
+    zh,
     createdAt: new Date().toISOString()
   };
-  if (!item.en) return { list, added: false };
   list.unshift(item);
   store.set('wordbook', list);
   return { list, added: true, item };
