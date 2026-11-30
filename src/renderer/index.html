@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'"
+    />
+    <title>屏幕翻译</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div class="app">
+      <header class="hero">
+        <div class="brand">屏幕翻译</div>
+        <p class="tagline">一键把全屏英文译成简体中文，边用边学</p>
+      </header>
+
+      <section class="primary">
+        <button id="btn-translate" class="btn-primary" type="button">
+          翻译全屏
+        </button>
+        <p class="hint" id="hotkey-hint">热键：Ctrl+Shift+T</p>
+        <div id="status" class="status" aria-live="polite"></div>
+      </section>
+
+      <nav class="tabs" role="tablist">
+        <button class="tab active" data-tab="home" type="button">主页</button>
+        <button class="tab" data-tab="wordbook" type="button">单词本</button>
+        <button class="tab" data-tab="settings" type="button">设置</button>
+      </nav>
+
+      <section id="panel-home" class="panel active">
+        <h2>使用说明</h2>
+        <ol class="steps">
+          <li>打开含英文界面的窗口</li>
+          <li>点击「翻译全屏」或按下热键</li>
+          <li>透明叠层会在英文旁显示中文</li>
+          <li>点击译文可加入单词本；按 Esc 关闭叠层</li>
+        </ol>
+      </section>
+
+      <section id="panel-wordbook" class="panel">
+        <div class="panel-head">
+          <h2>单词本</h2>
+          <button id="btn-refresh-wb" class="btn-ghost" type="button">刷新</button>
+        </div>
+        <ul id="wordbook-list" class="word-list"></ul>
+        <p id="wordbook-empty" class="empty">暂无单词。在叠层上点击译文即可添加。</p>
+      </section>
+
+      <section id="panel-settings" class="panel">
+        <h2>设置</h2>
+        <form id="settings-form" class="form">
+          <label>
+            全局热键
+            <input id="setting-hotkey" name="hotkey" type="text" />
+          </label>
+          <label>
+            翻译服务
+            <select id="setting-provider" name="translateProvider">
+              <option value="mymemory">MyMemory + 离线词表（默认）</option>
+              <option value="glossary">仅离线词表（无网络）</option>
+              <option value="libre">LibreTranslate</option>
+              <option value="custom">自定义接口</option>
+            </select>
+          </label>
+          <label>
+            接口地址（Libre / 自定义）
+            <input
+              id="setting-endpoint"
+              name="apiEndpoint"
+              type="text"
+              placeholder="https://libretranslate.com 或带 {text} 的 URL"
+            />
+          </label>
+          <label>
+            API Key（可选）
+            <input id="setting-key" name="apiKey" type="password" autocomplete="off" />
+          </label>
+          <p class="form-note">
+            常见界面英文会优先走内置离线词表；其余走 MyMemory（有日限额）。失败时显示中文错误；可改 Libre / 自定义接口。
+          </p>
+          <button class="btn-secondary" type="submit">保存设置</button>
+          <p id="settings-msg" class="status"></p>
+        </form>
+      </section>
+    </div>
+    <script src="app.js"></script>
+  </body>
+</html>
