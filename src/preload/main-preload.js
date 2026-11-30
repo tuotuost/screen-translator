@@ -5,6 +5,9 @@ const { CHANNELS } = require('../shared/constants');
 
 contextBridge.exposeInMainWorld('api', {
   translateFullscreen: () => ipcRenderer.invoke(CHANNELS.TRANSLATE_FULLSCREEN),
+  translateRegion: () => ipcRenderer.invoke(CHANNELS.TRANSLATE_REGION),
+  translateLastRegion: () => ipcRenderer.invoke(CHANNELS.TRANSLATE_LAST_REGION),
+  getLastRegion: () => ipcRenderer.invoke(CHANNELS.GET_LAST_REGION),
   getSettings: () => ipcRenderer.invoke(CHANNELS.GET_SETTINGS),
   saveSettings: (partial) => ipcRenderer.invoke(CHANNELS.SAVE_SETTINGS, partial),
   getWordbook: () => ipcRenderer.invoke(CHANNELS.GET_WORDBOOK),
