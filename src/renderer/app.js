@@ -112,13 +112,14 @@ async function renderWordbook(list) {
     const li = document.createElement('li');
     li.innerHTML = `
       <div>
+        <div class="word-pair-label">英 → 中</div>
         <div class="word-en"></div>
         <div class="word-zh"></div>
       </div>
       <button class="btn-danger" type="button">删除</button>
     `;
     li.querySelector('.word-en').textContent = w.en;
-    li.querySelector('.word-zh').textContent = w.zh || '—';
+    li.querySelector('.word-zh').textContent = w.zh ? `中文：${w.zh}` : '中文：（暂无）';
     li.querySelector('button').addEventListener('click', async () => {
       const next = await window.api.removeWord(w.id);
       renderWordbook(next);
