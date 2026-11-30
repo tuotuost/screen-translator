@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'"
+    />
+    <title>选择翻译区域</title>
+    <link rel="stylesheet" href="picker.css" />
+  </head>
+  <body>
+    <div id="mask" class="mask"></div>
+    <div id="box" class="box" hidden></div>
+    <div class="hint-bar">
+      <span>拖拽框选要翻译的区域 · Esc 取消</span>
+      <button id="btn-cancel" type="button">取消</button>
+    </div>
+    <div id="size-tag" class="size-tag" hidden></div>
+    <script src="picker.js"></script>
+  </body>
+</html>
