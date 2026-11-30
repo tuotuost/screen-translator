@@ -17,12 +17,9 @@ function showToast(text) {
 function render(payload) {
   root.innerHTML = '';
   const items = payload.items || [];
-  metaEl.textContent = `译出 ${items.length} 处 · 点击中文加入单词本`;
+  metaEl.textContent = `译出 ${items.length} 处 · 点击译文加入英–中词条`;
 
   for (const item of items) {
-    const wrap = document.createElement('div');
-    wrap.className = 'item';
-
     const en = document.createElement('div');
     en.className = 'en';
     en.textContent = item.en;
@@ -35,7 +32,7 @@ function render(payload) {
     zh.type = 'button';
     zh.className = 'zh';
     zh.textContent = item.zh;
-    zh.title = `点击加入单词本：${item.en}`;
+    zh.title = `加入单词本：${item.en} → ${item.zh || ''}`;
     zh.style.left = `${item.zhPos.x}px`;
     zh.style.top = `${item.zhPos.y}px`;
     zh.style.fontSize = `${item.zhPos.fontSize}px`;
@@ -46,13 +43,12 @@ function render(payload) {
       const result = await window.overlayApi.addWord({ en: item.en, zh: item.zh });
       if (result.added) {
         zh.classList.add('added');
-        showToast(`已加入单词本：${item.en}`);
+        showToast(`已加入：${item.en} → ${item.zh || '—'}`);
       } else {
-        showToast(`单词本已有：${item.en}`);
+        showToast(`词条已有：${item.en} → ${item.zh || '—'}`);
       }
     });
 
-    // Absolute children relative to root, not wrap — place both on root
     root.appendChild(en);
     root.appendChild(zh);
   }
