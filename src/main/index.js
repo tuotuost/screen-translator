@@ -14,15 +14,17 @@ const {
 } = require('electron');
 const { CHANNELS, HOTKEY_DEFAULT } = require('../shared/constants');
 const store = require('./store');
-const { captureFullscreen } = require('./capture');
+const { captureFullscreen, captureRegion } = require('./capture');
 const { recognize } = require('./ocr');
 const { translateBatch } = require('./translate');
 const { placeTranslations } = require('./layout');
 
 let mainWindow = null;
 let overlayWindow = null;
+let pickerWindow = null;
 let tray = null;
 let translating = false;
+let pickerResolver = null;
 
 const isDev = process.argv.includes('--dev');
 
@@ -37,9 +39,9 @@ function preloadPath(name) {
 function createMainWindow() {
   mainWindow = new BrowserWindow({
     width: 420,
-    height: 640,
+    height: 680,
     minWidth: 360,
-    minHeight: 480,
+    minHeight: 520,
     title: '屏幕翻译',
     show: false,
     webPreferences: {
@@ -95,28 +97,123 @@ function createOverlayWindow(displayBounds) {
   return overlayWindow;
 }
 
+function closePicker(result) {
+  if (pickerWindow && !pickerWindow.isDestroyed()) {
+    pickerWindow.close();
+  }
+  pickerWindow = null;
+  if (pickerResolver) {
+    const resolve = pickerResolver;
+    pickerResolver = null;
+    resolve(result);
+  }
+}
+
+/**
+ * Fullscreen translucent drag-to-select picker.
+ * Resolves with DIP rect relative to primary display, or null if cancelled.
+ */
+function openRegionPicker() {
+  return new Promise((resolve) => {
+    if (pickerWindow && !pickerWindow.isDestroyed()) {
+      pickerWindow.focus();
+      pickerResolver = resolve;
+      return;
+    }
+
+    const display = screen.getPrimaryDisplay();
+    const bounds = display.bounds;
+    pickerResolver = resolve;
+
+    pickerWindow = new BrowserWindow({
+      x: bounds.x,
+      y: bounds.y,
+      width: bounds.width,
+      height: bounds.height,
+      frame: false,
+      transparent: true,
+      alwaysOnTop: true,
+      skipTaskbar: true,
+      resizable: false,
+      movable: false,
+      focusable: true,
+      hasShadow: false,
+      webPreferences: {
+        preload: preloadPath('picker-preload.js'),
+        contextIsolation: true,
+        nodeIntegration: false,
+        sandbox: false
+      }
+    });
+
+    pickerWindow.setAlwaysOnTop(true, 'screen-saver');
+    pickerWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+    pickerWindow.loadFile(path.join(__dirname, '..', 'picker', 'index.html'));
+    pickerWindow.on('closed', () => {
+      pickerWindow = null;
+      if (pickerResolver) {
+        const r = pickerResolver;
+        pickerResolver = null;
+        r(null);
+      }
+    });
+  });
+}
+
 function sendProgress(payload) {
   if (mainWindow && !mainWindow.isDestroyed()) {
     mainWindow.webContents.send(CHANNELS.TRANSLATE_PROGRESS, payload);
   }
 }
 
-async function runTranslateFullscreen() {
+/**
+ * @param {{ mode: 'full' | 'region', region?: {x,y,width,height} }} options
+ */
+async function runTranslate(options = { mode: 'full' }) {
   if (translating) {
     sendProgress({ stage: 'busy', message: '正在翻译中，请稍候…' });
     return;
   }
   translating = true;
   const started = Date.now();
+  const mode = options.mode || 'full';
 
   try {
-    sendProgress({ stage: 'capture', message: '正在截取全屏…' });
-    // Hide control window briefly so it is less likely to dominate OCR
     const wasVisible = mainWindow && mainWindow.isVisible();
     if (wasVisible) mainWindow.hide();
-    await new Promise((r) => setTimeout(r, 180));
+    await new Promise((r) => setTimeout(r, 160));
 
-    const shot = await captureFullscreen();
+    let shot;
+    let overlayBounds;
+
+    if (mode === 'region') {
+      let region = options.region;
+      if (!region) {
+        sendProgress({ stage: 'pick', message: '请拖拽框选翻译区域…' });
+        region = await openRegionPicker();
+        if (!region) {
+          throw new Error('已取消区域选择');
+        }
+      }
+      sendProgress({ stage: 'capture', message: '正在截取所选区域…' });
+      // Hide picker already closed; brief pause so desktop is clean
+      await new Promise((r) => setTimeout(r, 120));
+      shot = await captureRegion(region);
+      store.setLastRegion(shot.region);
+      const display = screen.getPrimaryDisplay();
+      overlayBounds = {
+        x: display.bounds.x + shot.region.x,
+        y: display.bounds.y + shot.region.y,
+        width: shot.region.width,
+        height: shot.region.height
+      };
+    } else {
+      sendProgress({ stage: 'capture', message: '正在截取全屏…' });
+      shot = await captureFullscreen();
+      const display = screen.getPrimaryDisplay();
+      overlayBounds = { ...display.bounds };
+    }
+
     if (wasVisible && mainWindow && !mainWindow.isDestroyed()) mainWindow.show();
 
     sendProgress({ stage: 'ocr', message: '正在识别英文…' });
@@ -124,7 +221,7 @@ async function runTranslateFullscreen() {
     const lines = await recognize(shot.path, { lang: settings.ocrLang || 'eng' });
 
     if (!lines.length) {
-      throw new Error('未识别到英文文本。请确认屏幕上有清晰英文，且已安装 Tesseract。');
+      throw new Error('未识别到英文文本。请确认选区内有清晰英文，且已安装 Tesseract。');
     }
 
     sendProgress({
@@ -152,20 +249,34 @@ async function runTranslateFullscreen() {
       throw new Error(`翻译失败：${sampleErr}。请检查网络或在设置中配置翻译接口。`);
     }
 
-    const enriched = lines.map((l) => ({
-      ...l,
-      zh: map.get(l.text) || null
-    }));
+    // Map OCR bitmap pixels → overlay DIP coordinates (HiDPI safe)
+    const scaleX = shot.width / overlayBounds.width;
+    const scaleY = shot.height / overlayBounds.height;
+    const toDip = (box) => ({
+      ...box,
+      left: box.left / scaleX,
+      top: box.top / scaleY,
+      width: box.width / scaleX,
+      height: box.height / scaleY
+    });
 
-    const display = screen.getPrimaryDisplay();
+    const enriched = lines.map((l) => {
+      const dip = toDip(l);
+      return {
+        ...dip,
+        zh: map.get(l.text) || null,
+        words: (l.words || []).map((w) => toDip(w))
+      };
+    });
+
+    // OCR boxes are relative to the capture; overlay window matches that area in DIP
     const placed = placeTranslations(
       enriched.filter((e) => e.zh),
-      shot.width || display.size.width,
-      shot.height || display.size.height
+      overlayBounds.width,
+      overlayBounds.height
     );
 
-    const bounds = display.bounds;
-    createOverlayWindow(bounds);
+    createOverlayWindow(overlayBounds);
 
     await new Promise((resolve) => {
       overlayWindow.webContents.once('did-finish-load', resolve);
@@ -174,12 +285,13 @@ async function runTranslateFullscreen() {
 
     overlayWindow.webContents.send(CHANNELS.OVERLAY_SHOW, {
       items: placed,
-      screen: { width: bounds.width, height: bounds.height },
+      screen: { width: overlayBounds.width, height: overlayBounds.height },
       meta: {
         elapsedMs: Date.now() - started,
         ocrCount: lines.length,
         translatedCount: placed.length,
-        skipped: failed.length
+        skipped: failed.length,
+        mode
       }
     });
 
@@ -188,7 +300,9 @@ async function runTranslateFullscreen() {
         ocrCount: lines.length,
         translatedCount: placed.length,
         skipped: failed.length,
-        elapsedMs: Date.now() - started
+        elapsedMs: Date.now() - started,
+        mode,
+        region: mode === 'region' ? shot.region : null
       });
     }
 
@@ -208,6 +322,28 @@ async function runTranslateFullscreen() {
   }
 }
 
+function runTranslateFullscreen() {
+  return runTranslate({ mode: 'full' });
+}
+
+function runTranslateRegionSelect() {
+  return runTranslate({ mode: 'region' });
+}
+
+function runTranslateLastRegion() {
+  const region = store.getLastRegion();
+  if (!region) {
+    sendProgress({ stage: 'pick', message: '尚无上次区域，请先框选' });
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send(CHANNELS.TRANSLATE_ERROR, {
+        message: '尚无上次选区，请先使用「选择区域翻译」框选一次'
+      });
+    }
+    return Promise.resolve();
+  }
+  return runTranslate({ mode: 'region', region });
+}
+
 function registerHotkey() {
   globalShortcut.unregisterAll();
   const settings = store.getSettings();
@@ -224,7 +360,6 @@ function registerHotkey() {
 
 function createTray() {
   const icon = nativeImage.createEmpty();
-  // 16x16 simple tray fallback
   const size = 16;
   const buf = Buffer.alloc(size * size * 4, 0);
   for (let y = 0; y < size; y++) {
@@ -241,6 +376,8 @@ function createTray() {
   tray.setContextMenu(
     Menu.buildFromTemplate([
       { label: '翻译全屏', click: () => runTranslateFullscreen() },
+      { label: '选择区域翻译', click: () => runTranslateRegionSelect() },
+      { label: '翻译上次区域', click: () => runTranslateLastRegion() },
       { label: '显示主窗口', click: () => mainWindow?.show() },
       { type: 'separator' },
       { label: '退出', click: () => app.quit() }
@@ -254,6 +391,18 @@ function wireIpc() {
     await runTranslateFullscreen();
     return { ok: true };
   });
+
+  ipcMain.handle(CHANNELS.TRANSLATE_REGION, async () => {
+    await runTranslateRegionSelect();
+    return { ok: true };
+  });
+
+  ipcMain.handle(CHANNELS.TRANSLATE_LAST_REGION, async () => {
+    await runTranslateLastRegion();
+    return { ok: true };
+  });
+
+  ipcMain.handle(CHANNELS.GET_LAST_REGION, () => store.getLastRegion());
 
   ipcMain.handle(CHANNELS.GET_SETTINGS, () => store.getSettings());
   ipcMain.handle(CHANNELS.SAVE_SETTINGS, (_e, partial) => {
@@ -277,6 +426,24 @@ function wireIpc() {
     }
     return result;
   });
+
+  ipcMain.on(CHANNELS.PICKER_CONFIRM, (_e, rect) => {
+    const display = screen.getPrimaryDisplay();
+    // Picker is fullscreen over primary; client coords ≈ DIP within display
+    const region = {
+      x: Math.max(0, Math.round(rect.x)),
+      y: Math.max(0, Math.round(rect.y)),
+      width: Math.round(rect.width),
+      height: Math.round(rect.height)
+    };
+    region.width = Math.min(region.width, display.bounds.width - region.x);
+    region.height = Math.min(region.height, display.bounds.height - region.y);
+    closePicker(region);
+  });
+
+  ipcMain.on(CHANNELS.PICKER_CANCEL, () => {
+    closePicker(null);
+  });
 }
 
 const gotLock = app.requestSingleInstanceLock();
@@ -292,7 +459,6 @@ if (!gotLock) {
   });
 
   app.whenReady().then(() => {
-    // Linux cloud / CI often need no-sandbox
     createMainWindow();
     createTray();
     wireIpc();
